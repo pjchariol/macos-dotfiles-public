@@ -487,6 +487,8 @@ netdevices() (
     local target interface subnet address gateway observed details
     local ip mac label scan_xml= mode=arp local_suffix=
     local directory="$HOME/.local/state/dotfiles/netdevices"
+    local label_file
+    local -i label_count=0
     local -a known unknown
 
     if [[ -L $directory || ( -e $directory && ! -d $directory ) ]]; then
@@ -497,11 +499,24 @@ netdevices() (
         _dotfiles_save_device_label "$directory" "$2" "$3"
         return $?
     fi
+    if (( $# == 1 )) && [[ $1 == labels ]]; then
+        for label_file in "$directory"/*(N.); do
+            mac=$(_dotfiles_normalize_mac "${label_file:t}") || continue
+            IFS= read -r label < "$label_file" || continue
+            [[ -n $label && $label != *[[:cntrl:]]* ]] || continue
+            printf '%s  %s\n' "$mac" "$label"
+            (( label_count += 1 ))
+        done
+        if (( label_count == 0 )); then
+            print -r -- "Aucun nom d’appareil enregistré."
+        fi
+        return 0
+    fi
     case "$#:${1-}" in
         0:|1:--arp) ;;
         1:--no-sudo) mode=tcp ;;
         *)
-            print -u2 -- 'Utilisation : netdevices [--arp | --no-sudo | label MAC "Nom"]'
+            print -u2 -- 'Utilisation : netdevices [--arp | --no-sudo | labels | label MAC "Nom"]'
             return 1
             ;;
     esac

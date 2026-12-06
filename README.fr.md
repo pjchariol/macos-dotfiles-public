@@ -172,6 +172,8 @@ netdevices label 02:00:00:00:00:01 "Chromecast du salon"
 Les noms restent locaux dans `~/.local/state/dotfiles/netdevices/`. Ils
 suivent la MAC si l’IP change. Si une adresse Wi-Fi privée change, associez
 un nom à la nouvelle MAC. Relancez la même commande pour modifier un nom.
+`netdevices labels` affiche les MAC et les noms enregistrés, même pour les
+appareils hors ligne, sans lancer de scan.
 
 Pour suivre votre réseau domestique, lancez `netbaseline save` pour enregistrer
 une référence après confirmation. Elle contient le dernier scan et un

@@ -140,6 +140,8 @@ netdevices label 02:00:00:00:00:01 "Living room Chromecast"
 Labels stay local in `~/.local/state/dotfiles/netdevices/`. They follow
 the MAC address when the IP changes. If a private Wi-Fi address rotates,
 label the new MAC. Run the same command again to change a label.
+`netdevices labels` lists saved MAC addresses and names, including offline
+devices, without scanning.
 
 To track your home network, run `netbaseline save` and confirm to record a
 baseline. It contains the latest scan and an inventory of devices identified
