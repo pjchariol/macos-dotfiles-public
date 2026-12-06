@@ -175,14 +175,46 @@ y() {
     rm -f "$tmp"
 }
 
+# Calcule le CIDR IPv4 à partir d’une ligne inet de macOS ifconfig.
+_dotfiles_ipv4_subnet() {
+    emulate -L zsh
+    local address=$1 options=$2 field netmask
+    local MATCH MBEGIN MEND
+    local -a fields octets
+    local -i mask hostmask network prefix bit
+
+    # Une interface point à point peut afficher l’adresse du pair en premier.
+    fields=(${=options})
+    for (( field = 1; field < ${#fields}; field++ )); do
+        if [[ ${fields[field]} == netmask ]]; then
+            netmask=${fields[field + 1]}
+            break
+        fi
+    done
+    [[ $netmask =~ '^0x[[:xdigit:]]{1,8}$' ]] || return 1
+    [[ $address =~ '^([0-9]{1,3}\.){3}[0-9]{1,3}$' ]] || return 1
+    octets=("${(@s:.:)address}")
+
+    mask=$(( netmask ))
+    hostmask=$(( mask ^ 0xffffffff ))
+    (( (hostmask & (hostmask + 1)) == 0 )) || return 1
+    network=$(( ((octets[1] << 24) | (octets[2] << 16) |
+                 (octets[3] << 8) | octets[4]) & mask ))
+    prefix=0
+    for (( bit = 31; bit >= 0 && ((mask >> bit) & 1); bit-- )); do
+        (( prefix += 1 ))
+    done
+    printf '%d.%d.%d.%d/%d\n' \
+        $(( (network >> 24) & 255 )) $(( (network >> 16) & 255 )) \
+        $(( (network >> 8) & 255 )) $(( network & 255 )) "$prefix"
+}
+
 # Affiche la configuration locale de l’interface de sortie par défaut.
 netinfo() {
     emulate -L zsh
     local LC_ALL=C
     local route_info route_family=IPv4 interface gateway key value rest
-    local interface_info address field netmask
-    local -a fields octets
-    local -i mask network prefix bit
+    local interface_info address subnet
 
     if ! route_info=$(command route -n get -inet default 2>/dev/null); then
         route_family=IPv6
@@ -211,31 +243,110 @@ netinfo() {
         case "$key" in
             inet)
                 printf 'IPv4 : %s\n' "$address"
-                # ifconfig peut afficher l’adresse du pair avant le masque.
-                fields=(${=rest})
-                netmask=
-                for (( field = 1; field < ${#fields}; field++ )); do
-                    if [[ ${fields[field]} == netmask ]]; then
-                        netmask=${fields[field + 1]}
-                        break
-                    fi
-                done
-                [[ $netmask =~ '^0x[[:xdigit:]]{1,8}$' ]] || continue
-                octets=("${(@s:.:)address}")
-                mask=$(( netmask ))
-                network=$(( ((octets[1] << 24) | (octets[2] << 16) |
-                             (octets[3] << 8) | octets[4]) & mask ))
-                prefix=0
-                for (( bit = 31; bit >= 0 && ((mask >> bit) & 1); bit-- )); do
-                    (( prefix += 1 ))
-                done
-                printf 'Sous-réseau IPv4 : %d.%d.%d.%d/%d\n' \
-                    $(( (network >> 24) & 255 )) $(( (network >> 16) & 255 )) \
-                    $(( (network >> 8) & 255 )) $(( network & 255 )) "$prefix"
+                if subnet=$(_dotfiles_ipv4_subnet "$address" "$rest"); then
+                    printf 'Sous-réseau IPv4 : %s\n' "$subnet"
+                fi
                 ;;
             inet6)
                 printf 'IPv6 : %s\n' "$address"
                 ;;
         esac
     done <<< "$interface_info"
+}
+
+# Sélectionne le LAN IPv4 de la route par défaut pour une découverte locale.
+_dotfiles_lan_target() {
+    emulate -L zsh
+    local LC_ALL=C
+    local MATCH MBEGIN MEND
+    local route_info route_table interface gateway key value rest
+    local interface_info address subnet
+    local -i address_count=0
+
+    if ! route_info=$(command route -n get -inet default 2>/dev/null); then
+        print -u2 -- "Aucune route IPv4 par défaut lisible. Consulte netinfo."
+        return 1
+    fi
+    while read -r key value rest; do
+        case "$key" in
+            interface:) interface=$value ;;
+            gateway:) gateway=$value ;;
+        esac
+    done <<< "$route_info"
+
+    if [[ ! $interface =~ '^en[0-9]+$' ]]; then
+        print -u2 -- "La route IPv4 par défaut ne passe pas par le Wi-Fi ou Ethernet."
+        return 1
+    fi
+    if ! route_table=$(command netstat -rn -f inet 2>/dev/null); then
+        print -u2 -- "Impossible de vérifier les routes IPv4."
+        return 1
+    fi
+    if [[ $route_table =~ '[[:blank:]](utun|tun|tap|ppp|ipsec|wg)[0-9]+([[:space:]]|$)' ]]; then
+        print -u2 -- "Un tunnel IPv4 est actif. Relance sur ton réseau local sans VPN."
+        return 1
+    fi
+    if ! interface_info=$(command ifconfig "$interface"); then
+        return 1
+    fi
+    while read -r key value rest; do
+        [[ $key == inet ]] || continue
+        (( address_count += 1 ))
+        address=$value
+        if ! subnet=$(_dotfiles_ipv4_subnet "$address" "$rest"); then
+            print -u2 -- "Impossible de calculer le sous-réseau IPv4 de $interface."
+            return 1
+        fi
+    done <<< "$interface_info"
+    if (( address_count != 1 )); then
+        print -u2 -- "Il faut une seule adresse IPv4 sur $interface."
+        return 1
+    fi
+    case "$subnet" in
+        10.*|192.168.*|172.(1[6-9]|2[0-9]|3[01]).*) ;;
+        *)
+            print -u2 -- "Le sous-réseau $subnet n’est pas une plage IPv4 privée."
+            return 1
+            ;;
+    esac
+    if (( ${subnet##*/} < 24 )); then
+        print -u2 -- "Le sous-réseau $subnet dépasse la limite de 256 adresses."
+        return 1
+    fi
+    printf '%s %s %s %s\n' "$interface" "$subnet" "$address" "$gateway"
+}
+
+# Découvre les hôtes répondants sur un réseau local autorisé.
+netdevices() {
+    emulate -L zsh
+    local target current_target interface subnet route_details answer
+
+    if (( $# != 0 )); then
+        print -u2 -- 'Utilisation : netdevices'
+        return 1
+    fi
+    if ! command -v nmap >/dev/null 2>&1; then
+        print -u2 -- "Nmap est requis. Pour l’installer : brew install nmap"
+        return 1
+    fi
+    if [[ ! -t 0 ]]; then
+        print -u2 -- "Lance netdevices depuis un terminal interactif."
+        return 1
+    fi
+    target=$(_dotfiles_lan_target) || return 1
+    read -r interface subnet route_details <<< "$target"
+
+    printf 'Lancer la découverte Nmap sur %s (%s), si tu y es autorisé ? [o/y/N] ' \
+        "$subnet" "$interface" >&2
+    if ! read -r answer || [[ ${answer:l} != (o|y) ]]; then
+        print -u2 -- "Découverte annulée."
+        return 1
+    fi
+
+    current_target=$(_dotfiles_lan_target) || return 1
+    if [[ $current_target != "$target" ]]; then
+        print -u2 -- "Le réseau a changé. Relance netdevices pour confirmer la nouvelle cible."
+        return 1
+    fi
+    command nmap -sn -n "$subnet"
 }

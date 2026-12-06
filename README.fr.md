@@ -99,6 +99,7 @@ standard. Git, Homebrew, Oh My Zsh et VS Code sont à installer au préalable.
 
 ### Outils facultatifs
 
+- Nmap est requis pour `netdevices`. Installez-le avec `brew install nmap`.
 - iTerm2 sert à utiliser le préréglage de couleurs fourni.
 - NVM peut gérer plusieurs versions de Node.js. Zsh le charge depuis Homebrew
   ou depuis `NVM_DIR` (par défaut `~/.nvm`) s’il est présent.
@@ -143,6 +144,14 @@ passerelle et les adresses IP de cette interface. La commande affiche aussi
 le sous-réseau IPv4 quand le masque est disponible. Elle lit la configuration
 locale du Mac sans sonder le réseau. Avec un VPN, l’interface affichée peut
 être celle du tunnel.
+
+Sur un réseau que vous administrez ou avez l’autorisation de vérifier,
+lancez `netdevices`. La commande affiche le sous-réseau et demande
+confirmation avant de lancer une découverte Nmap sans scan de ports.
+Elle accepte une seule adresse IPv4 sur l’interface Wi-Fi ou Ethernet de
+la route par défaut et limite la découverte aux plages privées de
+256 adresses maximum. Elle s’arrête si elle détecte une route de tunnel IPv4.
+Seuls les appareils qui répondent aux sondes apparaissent.
 
 ---
 

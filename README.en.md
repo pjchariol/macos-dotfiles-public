@@ -84,6 +84,7 @@ setup. Install Git, Homebrew, Oh My Zsh, and VS Code first.
 
 ### Optional tools
 
+- Install Nmap with `brew install nmap` to use `netdevices`.
 - iTerm2 lets you use the included color preset.
 - NVM manages multiple Node.js versions. Zsh loads it from Homebrew or
   `NVM_DIR` (default: `~/.nvm`) when present.
@@ -114,6 +115,13 @@ Run `netinfo` to show the default route’s interface, gateway, and IP addresses
 It also shows the IPv4 subnet when the netmask is available. The command reads
 local macOS settings without probing the network. With a VPN, the interface
 shown may be the tunnel.
+
+On a network you manage or have permission to check, run `netdevices`.
+It displays the subnet and asks for confirmation before running Nmap host
+discovery without a port scan. It requires a single IPv4 address on the
+default Wi-Fi or Ethernet interface and limits discovery to private subnets
+of up to 256 addresses. It stops if it detects an IPv4 tunnel route.
+Only devices that respond to discovery probes appear.
 
 ### iTerm2
 
