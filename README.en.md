@@ -161,6 +161,11 @@ each identified device’s last known IP, MAC address, and name. It lists
 devices absent from the last scan without running Nmap or asking for `sudo`.
 Use `netbaseline --no-sudo show` to view the other baseline.
 
+`netbaseline forget MAC` removes a device from the ARP baseline after
+confirmation. Use `netbaseline --no-sudo forget MAC` for the other baseline.
+The name stays in `netdevices labels`. If the device responds to a later
+`save` with a known name, it can rejoin the inventory.
+
 ARP is also the default for `netbaseline`. To run without elevated privileges,
 use `netbaseline --no-sudo save` followed by `netbaseline --no-sudo`. Each mode
 keeps a separate baseline so it can compare results from the same probes.

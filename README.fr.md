@@ -195,6 +195,11 @@ connue, la MAC et le nom de chaque appareil identifié. Il indique les
 appareils absents du dernier scan sans relancer Nmap ni demander `sudo`.
 Utilisez `netbaseline --no-sudo show` pour consulter l’autre référence.
 
+`netbaseline forget MAC` retire un appareil de la référence ARP après
+confirmation. Utilisez `netbaseline --no-sudo forget MAC` pour la référence
+sans élévation. Le nom reste dans `netdevices labels`. Si l’appareil répond à
+un prochain `save` avec un nom connu, il peut revenir dans l’inventaire.
+
 ARP est aussi le mode par défaut de `netbaseline`. Pour rester sans élévation,
 utilisez `netbaseline --no-sudo save` puis `netbaseline --no-sudo`. Les deux
 modes conservent des références distinctes pour comparer les mêmes sondes.

@@ -680,6 +680,41 @@ _dotfiles_show_baseline() {
     ' "$1"
 }
 
+_dotfiles_forget_baseline_device() (
+    emulate -L zsh
+    umask 077
+    local reference=$1 mac=$2 before current label answer temporary=
+
+    before=$(command cat "$reference") || return 1
+    label=$(command awk -F '\t' -v mac="$mac" '$1 == mac { print $3; exit }' <<< "$before") || return 1
+    if [[ -z $label ]]; then
+        print -u2 -- "Cette MAC ne figure pas dans l’inventaire de cette référence."
+        return 1
+    fi
+    if [[ ! -t 0 ]]; then
+        print -u2 -- "Lance netbaseline forget depuis un terminal interactif."
+        return 1
+    fi
+    printf 'Retirer %s (%s) de cette référence ? [o/y/N] ' "$label" "$mac" >&2
+    if ! read -r answer || [[ ${answer:l} != (o|y) ]]; then
+        print -u2 -- "Référence conservée."
+        return 1
+    fi
+
+    if [[ ! -f $reference || -L $reference ]] ||
+        ! current=$(command cat "$reference") || [[ $current != "$before" ]]; then
+        print -u2 -- "La référence a changé. Relance netbaseline forget."
+        return 1
+    fi
+    temporary=$(command mktemp "${reference:h}/.baseline.XXXXXXXX") || return 1
+    trap '[[ -z $temporary ]] || command rm -f -- "$temporary"' EXIT
+    # Retire aussi l’observation enregistrée pour signaler un éventuel retour.
+    command awk -F '\t' -v mac="$mac" '$1 != mac && $3 != mac' <<< "$before" > "$temporary" || return 1
+    command mv -f -- "$temporary" "$reference" || return 1
+    temporary=
+    printf 'Appareil retiré de la référence : %s (%s)\n' "$label" "$mac"
+)
+
 # Enregistre, consulte ou compare la référence du LAN courant.
 netbaseline() (
     emulate -L zsh
@@ -687,7 +722,7 @@ netbaseline() (
     export LC_ALL=C
     umask 077
     local action mode=arp target key current_key reference_suffix= scan_xml=
-    local interface subnet address gateway reference observed details changes
+    local interface subnet address gateway reference observed details changes mac_to_forget
     local directory="$HOME/.local/state/dotfiles/netbaseline" temporary=
 
     if [[ ${1-} == --no-sudo ]]; then
@@ -697,11 +732,16 @@ netbaseline() (
         reference_suffix=.arp
     fi
     action=${1:-check}
-    if (( $# > 1 )) || [[ $action != (save|check|show) ]]; then
-        print -u2 -- 'Utilisation : netbaseline [--no-sudo] [save|check|show]'
+    if [[ $action == forget ]]; then
+        if (( $# != 2 )) || ! mac_to_forget=$(_dotfiles_normalize_mac "$2"); then
+            print -u2 -- 'Utilisation : netbaseline [--no-sudo] forget MAC'
+            return 1
+        fi
+    elif (( $# > 1 )) || [[ $action != (save|check|show) ]]; then
+        print -u2 -- 'Utilisation : netbaseline [--no-sudo] [save | check | show | forget MAC]'
         return 1
     fi
-    if [[ $action == show ]]; then
+    if [[ $action == (show|forget) ]]; then
         target=$(_dotfiles_lan_target) || return 1
     else
         target=$(_dotfiles_discovery_target) || return 1
@@ -722,6 +762,10 @@ netbaseline() (
     fi
     if [[ $action == show ]]; then
         _dotfiles_show_baseline "$reference"
+        return $?
+    fi
+    if [[ $action == forget ]]; then
+        _dotfiles_forget_baseline_device "$reference" "$mac_to_forget"
         return $?
     fi
     if [[ $action == save && -f $reference ]]; then
