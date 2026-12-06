@@ -84,7 +84,7 @@ setup. Install Git, Homebrew, Oh My Zsh, and VS Code first.
 
 ### Optional tools
 
-- Install Nmap with `brew install nmap` to use `netdevices`.
+- Install Nmap with `brew install nmap` to use `netdevices` and `netbaseline`.
 - iTerm2 lets you use the included color preset.
 - NVM manages multiple Node.js versions. Zsh loads it from Homebrew or
   `NVM_DIR` (default: `~/.nvm`) when present.
@@ -122,6 +122,16 @@ discovery without a port scan. It requires a single IPv4 address on the
 default Wi-Fi or Ethernet interface and limits discovery to private subnets
 of up to 256 addresses. It stops if it detects an IPv4 tunnel route.
 Only devices that respond to discovery probes appear.
+
+To track your home network, run `netbaseline save` and confirm to record a
+baseline. Later, run `netbaseline` or `netbaseline check` to list newly
+observed IPv4 addresses. Checking leaves the baseline in place. To refresh it,
+run `netbaseline save` again.
+
+Baselines live in `~/.local/state/dotfiles/netbaseline/`. The subnet and
+gateway MAC address identify the baseline. If the gateway is missing from
+the ARP cache, use the network normally and retry. A new address may also
+come from DHCP or a device that did not respond earlier.
 
 ### iTerm2
 

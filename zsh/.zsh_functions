@@ -316,26 +316,24 @@ _dotfiles_lan_target() {
     printf '%s %s %s %s\n' "$interface" "$subnet" "$address" "$gateway"
 }
 
-# Découvre les hôtes répondants sur un réseau local autorisé.
-netdevices() {
-    emulate -L zsh
-    local target current_target interface subnet route_details answer
-
-    if (( $# != 0 )); then
-        print -u2 -- 'Utilisation : netdevices'
-        return 1
-    fi
+# Vérifie les prérequis communs avant de proposer une découverte.
+_dotfiles_discovery_target() {
     if ! command -v nmap >/dev/null 2>&1; then
         print -u2 -- "Nmap est requis. Pour l’installer : brew install nmap"
         return 1
     fi
     if [[ ! -t 0 ]]; then
-        print -u2 -- "Lance netdevices depuis un terminal interactif."
+        print -u2 -- "Lance la découverte depuis un terminal interactif."
         return 1
     fi
-    target=$(_dotfiles_lan_target) || return 1
-    read -r interface subnet route_details <<< "$target"
+    _dotfiles_lan_target
+}
 
+_dotfiles_confirm_discovery() {
+    emulate -L zsh
+    local target=$1 current_target interface subnet route_details answer
+
+    read -r interface subnet route_details <<< "$target"
     printf 'Lancer la découverte Nmap sur %s (%s), si tu y es autorisé ? [o/y/N] ' \
         "$subnet" "$interface" >&2
     if ! read -r answer || [[ ${answer:l} != (o|y) ]]; then
@@ -345,8 +343,113 @@ netdevices() {
 
     current_target=$(_dotfiles_lan_target) || return 1
     if [[ $current_target != "$target" ]]; then
-        print -u2 -- "Le réseau a changé. Relance netdevices pour confirmer la nouvelle cible."
+        print -u2 -- "Le réseau a changé. Relance la commande pour confirmer la cible."
         return 1
     fi
+}
+
+# Découvre les hôtes répondants sur un réseau local autorisé.
+netdevices() {
+    emulate -L zsh
+    local target interface subnet route_details
+
+    if (( $# != 0 )); then
+        print -u2 -- 'Utilisation : netdevices'
+        return 1
+    fi
+    target=$(_dotfiles_discovery_target) || return 1
+    _dotfiles_confirm_discovery "$target" || return 1
+    read -r interface subnet route_details <<< "$target"
     command nmap -sn -n "$subnet"
 }
+
+# Utilise le cache ARP, sans requête active, pour distinguer deux LAN identiques.
+_dotfiles_baseline_key() {
+    emulate -L zsh
+    setopt pipefail
+    local LC_ALL=C
+    local MATCH MBEGIN MEND
+    local interface subnet address gateway mac
+    read -r interface subnet address gateway <<< "$1"
+
+    if [[ ! $gateway =~ '^([0-9]{1,3}\.){3}[0-9]{1,3}$' ]]; then
+        print -u2 -- "Impossible d’identifier une passerelle IPv4 pour cette référence."
+        return 1
+    fi
+    if ! mac=$(command arp -n "$gateway" 2>/dev/null |
+        command awk -v interface="$interface" '$3 == "at" && $5 == "on" && $6 == interface { print $4 }') ||
+        [[ ! $mac =~ '^([[:xdigit:]]{1,2}:){5}[[:xdigit:]]{1,2}$' ]]; then
+        print -u2 -- "La passerelle n’apparaît pas dans le cache ARP. Réessaie après avoir utilisé le réseau."
+        return 1
+    fi
+    printf '%s_%s\n' "${subnet//\//-}" "${mac:l:gs/:/-/}"
+}
+
+# Enregistre ou compare les adresses qui répondent sur le LAN courant.
+netbaseline() (
+    emulate -L zsh
+    setopt pipefail
+    export LC_ALL=C
+    umask 077
+    local action=${1:-check} target current_target key current_key
+    local interface subnet route_details reference observed new_addresses
+    local directory="$HOME/.local/state/dotfiles/netbaseline" temporary=
+
+    if (( $# > 1 )) || [[ $action != (save|check) ]]; then
+        print -u2 -- 'Utilisation : netbaseline [save|check]'
+        return 1
+    fi
+    target=$(_dotfiles_discovery_target) || return 1
+    key=$(_dotfiles_baseline_key "$target") || return 1
+    reference="$directory/$key.txt"
+    if [[ -L $directory || -L $reference || ( -e $reference && ! -f $reference ) ]]; then
+        print -u2 -- "Le chemin de la référence locale est invalide."
+        return 1
+    fi
+    if [[ $action == check && ! -s $reference ]]; then
+        print -u2 -- "Aucune référence pour ce réseau. Lance netbaseline save pour en créer une."
+        return 1
+    fi
+    if [[ $action == save && -f $reference ]]; then
+        print -u2 -- "La découverte remplacera la référence existante si elle réussit."
+    fi
+
+    _dotfiles_confirm_discovery "$target" || return 1
+    current_key=$(_dotfiles_baseline_key "$target") || return 1
+    if [[ $current_key != "$key" ]]; then
+        print -u2 -- "La passerelle a changé. Relance la commande pour confirmer la cible."
+        return 1
+    fi
+    read -r interface subnet route_details <<< "$target"
+    if ! observed=$(command nmap -sn -n -oX - "$subnet" |
+        command xmllint --nonet --xpath \
+            '/nmaprun[runstats/finished/@exit="success"]/host[status/@state="up"]/address[@addrtype="ipv4"]/@addr' - 2>/dev/null |
+        command awk -F '"' '{ for (i = 2; i <= NF; i += 2) print $i }' |
+        command sort -u) || [[ -z $observed ]]; then
+        print -u2 -- "La découverte n’a fourni aucun résultat IPv4 exploitable."
+        return 1
+    fi
+    current_target=$(_dotfiles_lan_target) || return 1
+    current_key=$(_dotfiles_baseline_key "$current_target") || return 1
+    if [[ $current_target != "$target" || $current_key != "$key" ]]; then
+        print -u2 -- "Le réseau a changé pendant la découverte. Résultats ignorés."
+        return 1
+    fi
+
+    if [[ $action == save ]]; then
+        command mkdir -p -- "$directory" || return 1
+        trap '[[ -z $temporary ]] || command rm -f -- "$temporary"' EXIT
+        temporary=$(command mktemp "$directory/.baseline.XXXXXXXX") || return 1
+        print -r -- "$observed" > "$temporary" || return 1
+        command mv -f -- "$temporary" "$reference" || return 1
+        temporary=
+        print -r -- "Référence enregistrée pour $subnet."
+    else
+        new_addresses=$(command comm -13 "$reference" - <<< "$observed") || return 1
+        if [[ -n $new_addresses ]]; then
+            printf 'Nouvelles adresses IPv4 observées sur %s :\n%s\n' "$subnet" "$new_addresses"
+        else
+            printf 'Aucune nouvelle adresse IPv4 observée sur %s.\n' "$subnet"
+        fi
+    fi
+)

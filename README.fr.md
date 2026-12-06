@@ -99,7 +99,8 @@ standard. Git, Homebrew, Oh My Zsh et VS Code sont à installer au préalable.
 
 ### Outils facultatifs
 
-- Nmap est requis pour `netdevices`. Installez-le avec `brew install nmap`.
+- Installez Nmap avec `brew install nmap` pour utiliser `netdevices` et
+  `netbaseline`.
 - iTerm2 sert à utiliser le préréglage de couleurs fourni.
 - NVM peut gérer plusieurs versions de Node.js. Zsh le charge depuis Homebrew
   ou depuis `NVM_DIR` (par défaut `~/.nvm`) s’il est présent.
@@ -152,6 +153,18 @@ Elle accepte une seule adresse IPv4 sur l’interface Wi-Fi ou Ethernet de
 la route par défaut et limite la découverte aux plages privées de
 256 adresses maximum. Elle s’arrête si elle détecte une route de tunnel IPv4.
 Seuls les appareils qui répondent aux sondes apparaissent.
+
+Pour suivre votre réseau domestique, lancez `netbaseline save` pour enregistrer
+une référence après confirmation. Relancez `netbaseline` ou
+`netbaseline check` pour afficher les nouvelles adresses IPv4 observées.
+La comparaison laisse la référence en place. Pour l’actualiser, relancez
+`netbaseline save`.
+
+Les références sont stockées dans `~/.local/state/dotfiles/netbaseline/`.
+Le sous-réseau et l’adresse MAC de la passerelle servent à retrouver la
+bonne référence. Si le cache ARP ne contient pas encore la passerelle,
+utilisez normalement le réseau puis réessayez. Une adresse nouvelle peut
+aussi venir du DHCP ou d’un appareil qui n’avait pas répondu auparavant.
 
 ---
 
