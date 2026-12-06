@@ -154,6 +154,11 @@ appears when available. Checking leaves the baseline in place.
 Older baselines remain readable. Addresses saved without a MAC are flagged
 for review until you save another baseline.
 
+`netbaseline show` displays the current network’s saved baseline, including
+each identified device’s last known IP, MAC address, and name. It lists
+devices absent from the last scan without running Nmap or asking for `sudo`.
+Use `netbaseline --no-sudo show` to view the other baseline.
+
 ARP is also the default for `netbaseline`. To run without elevated privileges,
 use `netbaseline --no-sudo save` followed by `netbaseline --no-sudo`. Each mode
 keeps a separate baseline so it can compare results from the same probes.

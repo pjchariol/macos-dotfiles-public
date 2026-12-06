@@ -188,6 +188,11 @@ La comparaison laisse la référence en place.
 Les anciennes références restent lisibles. Les adresses enregistrées sans
 MAC apparaissent comme **À vérifier** jusqu’à un nouveau `save`.
 
+`netbaseline show` affiche la référence du réseau actuel, avec la dernière IP
+connue, la MAC et le nom de chaque appareil identifié. Il indique les
+appareils absents du dernier scan sans relancer Nmap ni demander `sudo`.
+Utilisez `netbaseline --no-sudo show` pour consulter l’autre référence.
+
 ARP est aussi le mode par défaut de `netbaseline`. Pour rester sans élévation,
 utilisez `netbaseline --no-sudo save` puis `netbaseline --no-sudo`. Les deux
 modes conservent des références distinctes pour comparer les mêmes sondes.

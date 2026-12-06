@@ -635,7 +635,37 @@ _dotfiles_compare_baseline() {
     ' "$1" -
 }
 
-# Enregistre ou compare les adresses qui répondent sur le LAN courant.
+_dotfiles_show_baseline() {
+    command awk -F '\t' '
+        BEGIN { print "Appareils observés au dernier scan" }
+        /^#/ || $1 == "" { next }
+        $1 ~ /:/ {
+            if (!($1 in known_ip)) known_order[++known_count] = $1
+            known_ip[$1] = $2
+            known_name[$1] = $3
+            next
+        }
+        {
+            mac = ($3 == "" || $3 == "-") ? "MAC indisponible" : $3
+            printf "  %s  %s  %s\n", $1, mac, ($2 == "" ? "Sans nom" : $2)
+            seen_mac[$3] = 1
+            observed_count++
+        }
+        END {
+            if (!observed_count) print "  Aucun"
+            print "\nAppareils identifiés absents du dernier scan"
+            for (i = 1; i <= known_count; i++) {
+                mac = known_order[i]
+                if (mac in seen_mac) continue
+                printf "  %s  %s  %s\n", known_ip[mac], mac, known_name[mac]
+                absent_count++
+            }
+            if (!absent_count) print "  Aucun"
+        }
+    ' "$1"
+}
+
+# Enregistre, consulte ou compare la référence du LAN courant.
 netbaseline() (
     emulate -L zsh
     setopt pipefail
@@ -652,24 +682,32 @@ netbaseline() (
         reference_suffix=.arp
     fi
     action=${1:-check}
-    if (( $# > 1 )) || [[ $action != (save|check) ]]; then
-        print -u2 -- 'Utilisation : netbaseline [--no-sudo] [save|check]'
+    if (( $# > 1 )) || [[ $action != (save|check|show) ]]; then
+        print -u2 -- 'Utilisation : netbaseline [--no-sudo] [save|check|show]'
         return 1
     fi
-    target=$(_dotfiles_discovery_target) || return 1
+    if [[ $action == show ]]; then
+        target=$(_dotfiles_lan_target) || return 1
+    else
+        target=$(_dotfiles_discovery_target) || return 1
+    fi
     key=$(_dotfiles_baseline_key "$target") || return 1
     reference="$directory/$key$reference_suffix.txt"
     if [[ -L $directory || -L $reference || ( -e $reference && ! -f $reference ) ]]; then
         print -u2 -- "Le chemin de la référence locale est invalide."
         return 1
     fi
-    if [[ $action == check && ! -s $reference ]]; then
+    if [[ $action != save && ! -s $reference ]]; then
         if [[ $mode == arp ]]; then
             print -u2 -- "Aucune référence ARP pour ce réseau. Lance netbaseline save."
         else
             print -u2 -- "Aucune référence sans sudo pour ce réseau. Lance netbaseline --no-sudo save."
         fi
         return 1
+    fi
+    if [[ $action == show ]]; then
+        _dotfiles_show_baseline "$reference"
+        return $?
     fi
     if [[ $action == save && -f $reference ]]; then
         print -u2 -- "Le dernier scan sera remplacé. Les appareils identifiés seront conservés."
