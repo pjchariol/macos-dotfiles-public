@@ -429,13 +429,64 @@ _dotfiles_save_device_label() (
     printf 'Nom enregistré pour %s : %s\n' "$mac" "$label"
 )
 
+# Produit une ligne IP, MAC et nom par adresse observée.
+_dotfiles_device_details() {
+    emulate -L zsh
+    local interface=$1 address=$2 gateway=$3 mode=$4 scan_xml=$5
+    local directory="$HOME/.local/state/dotfiles/netdevices"
+    local entries ip mac mac_from_scan label label_file
+    local -A mac_by_ip
+
+    entries=$(LC_ALL=C command arp -an 2>/dev/null |
+        command awk -v interface="$interface" '
+            $3 == "at" && $5 == "on" && $6 == interface {
+                gsub(/[()]/, "", $2)
+                print $2, $4
+            }
+        ')
+    while read -r ip mac; do
+        if [[ -n $ip ]] && mac=$(_dotfiles_normalize_mac "$mac"); then
+            mac_by_ip[$ip]=$mac
+        fi
+    done <<< "$entries"
+    mac=$(LC_ALL=C command ifconfig "$interface" 2>/dev/null |
+        command awk '$1 == "ether" { print $2; exit }')
+    if mac=$(_dotfiles_normalize_mac "$mac"); then
+        mac_by_ip[$address]=$mac
+    fi
+
+    while IFS= read -r ip; do
+        mac=${mac_by_ip[$ip]}
+        if [[ $mode == arp ]]; then
+            # Les réponses ARP reçues par Nmap peuvent manquer au cache du Mac.
+            if mac_from_scan=$(command xmllint --nonet --xpath \
+                "string(/nmaprun/host[address[@addrtype='ipv4'][@addr='$ip']]/address[@addrtype='mac']/@addr)" \
+                "$scan_xml" 2>/dev/null) && mac_from_scan=$(_dotfiles_normalize_mac "$mac_from_scan"); then
+                mac=$mac_from_scan
+            fi
+        fi
+        label=
+        label_file="$directory/$mac"
+        if [[ -n $mac && ! -L $directory && -f $label_file && ! -L $label_file ]]; then
+            IFS= read -r label < "$label_file"
+            [[ $label != *[[:cntrl:]]* ]] || label=
+        fi
+        if [[ -z $label ]]; then
+            case "$ip" in
+                "$address") label="Ce Mac" ;;
+                "$gateway") label="Passerelle" ;;
+            esac
+        fi
+        printf '%s\t%s\t%s\n' "$ip" "${mac:--}" "$label"
+    done
+}
+
 # Découvre les hôtes répondants sur un réseau autorisé et affiche leurs noms locaux.
 netdevices() (
     emulate -L zsh
-    local target interface subnet address gateway observed entries
-    local ip mac mac_from_scan label label_file scan_xml= mode=arp local_suffix=
+    local target interface subnet address gateway observed details
+    local ip mac label scan_xml= mode=arp local_suffix=
     local directory="$HOME/.local/state/dotfiles/netdevices"
-    local -A mac_by_ip
     local -a known unknown
 
     if [[ -L $directory || ( -e $directory && ! -d $directory ) ]]; then
@@ -463,59 +514,23 @@ netdevices() (
     _dotfiles_run_discovery "$target" "$mode" "$scan_xml" || return 1
     observed=$(_dotfiles_ipv4_from_xml < "$scan_xml") || return 1
 
-    entries=$(LC_ALL=C command arp -an 2>/dev/null |
-        command awk -v interface="$interface" '
-            $3 == "at" && $5 == "on" && $6 == interface {
-                gsub(/[()]/, "", $2)
-                print $2, $4
-            }
-        ')
-    while read -r ip mac; do
-        if [[ -n $ip ]] && mac=$(_dotfiles_normalize_mac "$mac"); then
-            mac_by_ip[$ip]=$mac
-        fi
-    done <<< "$entries"
-    mac=$(LC_ALL=C command ifconfig "$interface" 2>/dev/null |
-        command awk '$1 == "ether" { print $2; exit }')
-    if mac=$(_dotfiles_normalize_mac "$mac"); then
-        mac_by_ip[$address]=$mac
-    fi
-
     # Nmap peut omettre l’interface locale lors d’une découverte ARP.
     if [[ $'\n'$observed$'\n' != *$'\n'"$address"$'\n'* ]]; then
         observed+=$'\n'"$address"
         local_suffix=' (interface locale)'
     fi
-    while IFS= read -r ip; do
-        mac=${mac_by_ip[$ip]}
-        if [[ $mode == arp ]]; then
-            # Les réponses ARP reçues par Nmap peuvent manquer au cache du Mac.
-            if mac_from_scan=$(command xmllint --nonet --xpath \
-                "string(/nmaprun/host[address[@addrtype='ipv4'][@addr='$ip']]/address[@addrtype='mac']/@addr)" \
-                "$scan_xml" 2>/dev/null) && mac_from_scan=$(_dotfiles_normalize_mac "$mac_from_scan"); then
-                mac=$mac_from_scan
-            fi
-        fi
-        label=
-        label_file="$directory/$mac"
-        if [[ -n $mac && -f $label_file && ! -L $label_file ]]; then
-            IFS= read -r label < "$label_file"
-        fi
-        if [[ -z $label ]]; then
-            case "$ip" in
-                "$address") label="Ce Mac" ;;
-                "$gateway") label="Passerelle" ;;
-            esac
-        fi
+    details=$(_dotfiles_device_details "$interface" "$address" "$gateway" "$mode" "$scan_xml" <<< "$observed") || return 1
+    while read -r ip mac label; do
         if [[ $ip == "$address" ]]; then
             label+=$local_suffix
         fi
         if [[ -n $label ]]; then
             known+=("$ip  $label")
         else
-            unknown+=("$ip  ${mac:-MAC indisponible}")
+            [[ $mac != - ]] || mac="MAC indisponible"
+            unknown+=("$ip  $mac")
         fi
-    done <<< "$observed"
+    done <<< "$details"
 
     printf '\nAppareils connus\n'
     printf '  %s\n' "${known[@]:-Aucun}"
@@ -552,7 +567,7 @@ netbaseline() (
     export LC_ALL=C
     umask 077
     local action mode=arp target key current_key reference_suffix= scan_xml=
-    local interface subnet route_details reference observed new_addresses
+    local interface subnet address gateway reference reference_ips observed new_addresses
     local directory="$HOME/.local/state/dotfiles/netbaseline" temporary=
 
     if [[ ${1-} == --no-sudo ]]; then
@@ -591,7 +606,7 @@ netbaseline() (
         print -u2 -- "La passerelle a changé. Relance la commande pour confirmer la cible."
         return 1
     fi
-    read -r interface subnet route_details <<< "$target"
+    read -r interface subnet address gateway <<< "$target"
     scan_xml=$(command mktemp "${TMPDIR:-/tmp}/dotfiles-netbaseline.XXXXXXXX") || return 1
     trap 'command rm -f -- "$scan_xml"; [[ -z $temporary ]] || command rm -f -- "$temporary"' EXIT
     _dotfiles_run_discovery "$target" "$mode" "$scan_xml" >/dev/null || return 1
@@ -605,12 +620,14 @@ netbaseline() (
     if [[ $action == save ]]; then
         command mkdir -p -- "$directory" || return 1
         temporary=$(command mktemp "$directory/.baseline.XXXXXXXX") || return 1
-        print -r -- "$observed" > "$temporary" || return 1
+        _dotfiles_device_details "$interface" "$address" "$gateway" "$mode" "$scan_xml" <<< "$observed" |
+            command awk -F '\t' '{ print $1 ($3 == "" ? "" : "\t" $3) }' > "$temporary" || return 1
         command mv -f -- "$temporary" "$reference" || return 1
         temporary=
         print -r -- "Référence enregistrée pour $subnet."
     else
-        new_addresses=$(command comm -13 "$reference" - <<< "$observed") || return 1
+        reference_ips=$(command cut -f 1 "$reference") || return 1
+        new_addresses=$(command comm -13 <(print -r -- "$reference_ips") - <<< "$observed") || return 1
         if [[ -n $new_addresses ]]; then
             printf 'Nouvelles adresses IPv4 observées sur %s :\n%s\n' "$subnet" "$new_addresses"
         else

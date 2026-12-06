@@ -146,6 +146,11 @@ baseline. Later, run `netbaseline` or `netbaseline check` to list newly
 observed IPv4 addresses. Checking leaves the baseline in place. To refresh it,
 run `netbaseline save` again.
 
+The baseline stores IPv4 addresses and their known names at scan time.
+A device label is included when its MAC address can be identified. Checks
+compare IP addresses. Renaming a device leaves the saved label in place
+until the next `save` and does not produce a new address.
+
 ARP is also the default for `netbaseline`. To run without elevated privileges,
 use `netbaseline --no-sudo save` followed by `netbaseline --no-sudo`. Each mode
 keeps a separate baseline so it can compare results from the same probes.

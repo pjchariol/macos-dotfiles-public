@@ -179,6 +179,12 @@ une référence après confirmation. Relancez `netbaseline` ou
 La comparaison laisse la référence en place. Pour l’actualiser, relancez
 `netbaseline save`.
 
+La référence contient les adresses IPv4 et les noms connus au moment du
+scan. Un nom apparaît quand la MAC de l’appareil peut être identifiée.
+La comparaison utilise les IP. Un renommage ne crée donc pas de nouvelle
+entrée, et le nom enregistré dans la référence ne change qu’au prochain
+`save`.
+
 ARP est aussi le mode par défaut de `netbaseline`. Pour rester sans élévation,
 utilisez `netbaseline --no-sudo save` puis `netbaseline --no-sudo`. Les deux
 modes conservent des références distinctes pour comparer les mêmes sondes.
