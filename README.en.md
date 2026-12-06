@@ -124,14 +124,14 @@ of up to 256 addresses. It stops if it detects an IPv4 tunnel route.
 The Mac always appears in the summary, even if Nmap omits it. Other devices
 appear only if they respond to discovery probes.
 
-On your local network, try `netdevices --arp` if the default discovery misses
-devices. This mode uses ARP requests and may prompt for your Mac password
-through `sudo`. It does not scan ports.
+`netdevices` uses ARP requests by default and may prompt for your Mac password
+through `sudo`. `netdevices --arp` works the same way.
+`netdevices --no-sudo` uses Nmap discovery without elevated privileges.
 
 `netdevices` shows the Nmap result, then groups known devices and devices
 still to identify. It recognizes the Mac and gateway by IP and shows other
-devices’ MAC addresses when available in the ARP cache. To name an identified
-device, use the MAC address shown by your router or the device itself.
+devices’ MAC addresses when provided by Nmap or the ARP cache. To name an
+identified device, use the MAC address shown by your router or the device.
 
 ```zsh
 netdevices label 02:00:00:00:00:01 "Living room Chromecast"
@@ -145,6 +145,10 @@ To track your home network, run `netbaseline save` and confirm to record a
 baseline. Later, run `netbaseline` or `netbaseline check` to list newly
 observed IPv4 addresses. Checking leaves the baseline in place. To refresh it,
 run `netbaseline save` again.
+
+ARP is also the default for `netbaseline`. To run without elevated privileges,
+use `netbaseline --no-sudo save` followed by `netbaseline --no-sudo`. Each mode
+keeps a separate baseline so it can compare results from the same probes.
 
 Baselines live in `~/.local/state/dotfiles/netbaseline/`. The subnet and
 gateway MAC address identify the baseline. If the gateway is missing from

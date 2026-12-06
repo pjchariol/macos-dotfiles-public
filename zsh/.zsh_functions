@@ -331,11 +331,13 @@ _dotfiles_discovery_target() {
 
 _dotfiles_confirm_discovery() {
     emulate -L zsh
-    local target=$1 mode=${2:-Nmap} current_target interface subnet route_details answer
+    local target=$1 mode=$2 current_target interface subnet route_details answer
+    local method="Nmap (sans sudo)"
+    [[ $mode == arp ]] && method="ARP (sudo)"
 
     read -r interface subnet route_details <<< "$target"
     printf 'Lancer la découverte %s sur %s (%s), si tu y es autorisé ? [o/y/N] ' \
-        "$mode" "$subnet" "$interface" >&2
+        "$method" "$subnet" "$interface" >&2
     if ! read -r answer || [[ ${answer:l} != (o|y) ]]; then
         print -u2 -- "Découverte annulée."
         return 1
@@ -344,6 +346,32 @@ _dotfiles_confirm_discovery() {
     current_target=$(_dotfiles_lan_target) || return 1
     if [[ $current_target != "$target" ]]; then
         print -u2 -- "Le réseau a changé. Relance la commande pour confirmer la cible."
+        return 1
+    fi
+}
+
+# Exécute les mêmes sondes pour l’inventaire et sa référence.
+_dotfiles_run_discovery() {
+    emulate -L zsh
+    local target=$1 mode=$2 scan_xml=$3 current_target interface subnet route_details nmap_path
+
+    read -r interface subnet route_details <<< "$target"
+    if [[ $mode == arp ]]; then
+        nmap_path=$(whence -p nmap) || return 1
+        command sudo -v || return 1
+        current_target=$(_dotfiles_lan_target) || return 1
+        if [[ $current_target != "$target" ]]; then
+            print -u2 -- "Le réseau a changé. Relance la commande pour confirmer la cible."
+            return 1
+        fi
+        command sudo -n -- "$nmap_path" -sn -n -PR -e "$interface" -oX "$scan_xml" "$subnet" || return 1
+    else
+        command nmap -sn -n -oX "$scan_xml" "$subnet" || return 1
+    fi
+
+    current_target=$(_dotfiles_lan_target) || return 1
+    if [[ $current_target != "$target" ]]; then
+        print -u2 -- "Le réseau a changé pendant la découverte. Résultats ignorés."
         return 1
     fi
 }
@@ -404,9 +432,8 @@ _dotfiles_save_device_label() (
 # Découvre les hôtes répondants sur un réseau autorisé et affiche leurs noms locaux.
 netdevices() (
     emulate -L zsh
-    local target current_target interface subnet address gateway observed entries
-    local ip mac mac_from_scan label label_file scan_xml= mode=Nmap nmap_path local_suffix=
-    local -i use_arp=0
+    local target interface subnet address gateway observed entries
+    local ip mac mac_from_scan label label_file scan_xml= mode=arp local_suffix=
     local directory="$HOME/.local/state/dotfiles/netdevices"
     local -A mac_by_ip
     local -a known unknown
@@ -419,37 +446,22 @@ netdevices() (
         _dotfiles_save_device_label "$directory" "$2" "$3"
         return $?
     fi
-    if (( $# == 1 )) && [[ $1 == --arp ]]; then
-        use_arp=1
-        mode='ARP (sudo)'
-    elif (( $# != 0 )); then
-        print -u2 -- 'Utilisation : netdevices [--arp | label MAC "Nom"]'
-        return 1
-    fi
+    case "$#:${1-}" in
+        0:|1:--arp) ;;
+        1:--no-sudo) mode=tcp ;;
+        *)
+            print -u2 -- 'Utilisation : netdevices [--arp | --no-sudo | label MAC "Nom"]'
+            return 1
+            ;;
+    esac
 
     target=$(_dotfiles_discovery_target) || return 1
     _dotfiles_confirm_discovery "$target" "$mode" || return 1
     read -r interface subnet address gateway <<< "$target"
     scan_xml=$(command mktemp "${TMPDIR:-/tmp}/dotfiles-netdevices.XXXXXXXX") || return 1
     trap 'command rm -f -- "$scan_xml"' EXIT
-    if (( use_arp )); then
-        nmap_path=$(whence -p nmap) || return 1
-        command sudo -v || return 1
-        current_target=$(_dotfiles_lan_target) || return 1
-        if [[ $current_target != "$target" ]]; then
-            print -u2 -- "Le réseau a changé. Relance la commande pour confirmer la cible."
-            return 1
-        fi
-        command sudo -n -- "$nmap_path" -sn -n -PR -e "$interface" -oX "$scan_xml" "$subnet" || return 1
-    else
-        command nmap -sn -n -oX "$scan_xml" "$subnet" || return 1
-    fi
+    _dotfiles_run_discovery "$target" "$mode" "$scan_xml" || return 1
     observed=$(_dotfiles_ipv4_from_xml < "$scan_xml") || return 1
-    current_target=$(_dotfiles_lan_target) || return 1
-    if [[ $current_target != "$target" ]]; then
-        print -u2 -- "Le réseau a changé pendant la découverte. Résultats ignorés."
-        return 1
-    fi
 
     entries=$(LC_ALL=C command arp -an 2>/dev/null |
         command awk -v interface="$interface" '
@@ -476,7 +488,7 @@ netdevices() (
     fi
     while IFS= read -r ip; do
         mac=${mac_by_ip[$ip]}
-        if (( use_arp )); then
+        if [[ $mode == arp ]]; then
             # Les réponses ARP reçues par Nmap peuvent manquer au cache du Mac.
             if mac_from_scan=$(command xmllint --nonet --xpath \
                 "string(/nmaprun/host[address[@addrtype='ipv4'][@addr='$ip']]/address[@addrtype='mac']/@addr)" \
@@ -539,47 +551,59 @@ netbaseline() (
     setopt pipefail
     export LC_ALL=C
     umask 077
-    local action=${1:-check} target current_target key current_key
+    local action mode=arp target key current_key reference_suffix= scan_xml=
     local interface subnet route_details reference observed new_addresses
     local directory="$HOME/.local/state/dotfiles/netbaseline" temporary=
 
+    if [[ ${1-} == --no-sudo ]]; then
+        mode=tcp
+        shift
+    else
+        reference_suffix=.arp
+    fi
+    action=${1:-check}
     if (( $# > 1 )) || [[ $action != (save|check) ]]; then
-        print -u2 -- 'Utilisation : netbaseline [save|check]'
+        print -u2 -- 'Utilisation : netbaseline [--no-sudo] [save|check]'
         return 1
     fi
     target=$(_dotfiles_discovery_target) || return 1
     key=$(_dotfiles_baseline_key "$target") || return 1
-    reference="$directory/$key.txt"
+    reference="$directory/$key$reference_suffix.txt"
     if [[ -L $directory || -L $reference || ( -e $reference && ! -f $reference ) ]]; then
         print -u2 -- "Le chemin de la référence locale est invalide."
         return 1
     fi
     if [[ $action == check && ! -s $reference ]]; then
-        print -u2 -- "Aucune référence pour ce réseau. Lance netbaseline save pour en créer une."
+        if [[ $mode == arp ]]; then
+            print -u2 -- "Aucune référence ARP pour ce réseau. Lance netbaseline save."
+        else
+            print -u2 -- "Aucune référence sans sudo pour ce réseau. Lance netbaseline --no-sudo save."
+        fi
         return 1
     fi
     if [[ $action == save && -f $reference ]]; then
         print -u2 -- "La découverte remplacera la référence existante si elle réussit."
     fi
 
-    _dotfiles_confirm_discovery "$target" || return 1
+    _dotfiles_confirm_discovery "$target" "$mode" || return 1
     current_key=$(_dotfiles_baseline_key "$target") || return 1
     if [[ $current_key != "$key" ]]; then
         print -u2 -- "La passerelle a changé. Relance la commande pour confirmer la cible."
         return 1
     fi
     read -r interface subnet route_details <<< "$target"
-    observed=$(command nmap -sn -n -oX - "$subnet" | _dotfiles_ipv4_from_xml) || return 1
-    current_target=$(_dotfiles_lan_target) || return 1
-    current_key=$(_dotfiles_baseline_key "$current_target") || return 1
-    if [[ $current_target != "$target" || $current_key != "$key" ]]; then
+    scan_xml=$(command mktemp "${TMPDIR:-/tmp}/dotfiles-netbaseline.XXXXXXXX") || return 1
+    trap 'command rm -f -- "$scan_xml"; [[ -z $temporary ]] || command rm -f -- "$temporary"' EXIT
+    _dotfiles_run_discovery "$target" "$mode" "$scan_xml" >/dev/null || return 1
+    observed=$(_dotfiles_ipv4_from_xml < "$scan_xml") || return 1
+    current_key=$(_dotfiles_baseline_key "$target") || return 1
+    if [[ $current_key != "$key" ]]; then
         print -u2 -- "Le réseau a changé pendant la découverte. Résultats ignorés."
         return 1
     fi
 
     if [[ $action == save ]]; then
         command mkdir -p -- "$directory" || return 1
-        trap '[[ -z $temporary ]] || command rm -f -- "$temporary"' EXIT
         temporary=$(command mktemp "$directory/.baseline.XXXXXXXX") || return 1
         print -r -- "$observed" > "$temporary" || return 1
         command mv -f -- "$temporary" "$reference" || return 1

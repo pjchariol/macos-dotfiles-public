@@ -155,13 +155,13 @@ la route par défaut et limite la découverte aux plages privées de
 Le Mac apparaît toujours dans le résumé, même si Nmap ne le compte pas
 parmi les répondants. Les autres appareils doivent répondre aux sondes.
 
-Sur votre réseau local, essayez `netdevices --arp` si la découverte habituelle
-manque des appareils. Ce mode utilise des requêtes ARP et peut demander le
-mot de passe de votre Mac via `sudo`. Il ne scanne aucun port.
+`netdevices` utilise des requêtes ARP par défaut et peut demander le mot de
+passe de votre Mac via `sudo`. `netdevices --arp` fait la même chose.
+`netdevices --no-sudo` utilise la découverte Nmap sans élévation.
 
 `netdevices` affiche le résultat de Nmap, puis sépare les appareils connus
 de ceux à identifier. Il reconnaît le Mac et la passerelle par leur IP et
-affiche la MAC des autres appareils si elle est dans le cache ARP. Pour
+affiche la MAC des autres appareils si Nmap ou le cache ARP la fournit. Pour
 nommer un appareil identifié, utilisez sa MAC affichée par le routeur ou
 l’appareil.
 
@@ -178,6 +178,10 @@ une référence après confirmation. Relancez `netbaseline` ou
 `netbaseline check` pour afficher les nouvelles adresses IPv4 observées.
 La comparaison laisse la référence en place. Pour l’actualiser, relancez
 `netbaseline save`.
+
+ARP est aussi le mode par défaut de `netbaseline`. Pour rester sans élévation,
+utilisez `netbaseline --no-sudo save` puis `netbaseline --no-sudo`. Les deux
+modes conservent des références distinctes pour comparer les mêmes sondes.
 
 Les références sont stockées dans `~/.local/state/dotfiles/netbaseline/`.
 Le sous-réseau et l’adresse MAC de la passerelle servent à retrouver la
