@@ -138,6 +138,12 @@ Configuration entièrement documentée et séparée en plusieurs fichiers :
 - `.zsh_plugins`
 - `.zshrc`
 
+Lancez `netinfo` pour afficher l’interface de la route par défaut, la
+passerelle et les adresses IP de cette interface. La commande affiche aussi
+le sous-réseau IPv4 quand le masque est disponible. Elle lit la configuration
+locale du Mac sans sonder le réseau. Avec un VPN, l’interface affichée peut
+être celle du tunnel.
+
 ---
 
 ### Powerlevel10k

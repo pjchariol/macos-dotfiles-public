@@ -110,6 +110,11 @@ Zsh configuration is split across `.zshrc`, `.zsh_aliases`, `.zsh_functions`,
 and `.zsh_plugins`. The prompt shows information such as the current directory,
 Git branch and status, and command duration.
 
+Run `netinfo` to show the default route’s interface, gateway, and IP addresses.
+It also shows the IPv4 subnet when the netmask is available. The command reads
+local macOS settings without probing the network. With a VPN, the interface
+shown may be the tunnel.
+
 ### iTerm2
 
 Install iTerm2 separately. In its settings, go to **Profiles → Colors →

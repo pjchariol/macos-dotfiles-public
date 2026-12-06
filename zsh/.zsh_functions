@@ -174,3 +174,68 @@ y() {
     # a été effectué.
     rm -f "$tmp"
 }
+
+# Affiche la configuration locale de l’interface de sortie par défaut.
+netinfo() {
+    emulate -L zsh
+    local LC_ALL=C
+    local route_info route_family=IPv4 interface gateway key value rest
+    local interface_info address field netmask
+    local -a fields octets
+    local -i mask network prefix bit
+
+    if ! route_info=$(command route -n get -inet default 2>/dev/null); then
+        route_family=IPv6
+        if ! route_info=$(command route -n get -inet6 default 2>/dev/null); then
+            print -u2 -- "netinfo : impossible de lire une route par défaut."
+            return 1
+        fi
+    fi
+
+    while read -r key value rest; do
+        case "$key" in
+            interface:) interface=$value ;;
+            gateway:) gateway=$value ;;
+        esac
+    done <<< "$route_info"
+
+    if [[ -z $interface ]] || ! interface_info=$(command ifconfig "$interface"); then
+        print -u2 -- "netinfo : impossible de lire l’interface de sortie."
+        return 1
+    fi
+
+    printf 'Interface : %s (route par défaut %s)\n' "$interface" "$route_family"
+    printf 'Passerelle : %s\n' "${gateway:-non indiquée}"
+
+    while read -r key address rest; do
+        case "$key" in
+            inet)
+                printf 'IPv4 : %s\n' "$address"
+                # ifconfig peut afficher l’adresse du pair avant le masque.
+                fields=(${=rest})
+                netmask=
+                for (( field = 1; field < ${#fields}; field++ )); do
+                    if [[ ${fields[field]} == netmask ]]; then
+                        netmask=${fields[field + 1]}
+                        break
+                    fi
+                done
+                [[ $netmask =~ '^0x[[:xdigit:]]{1,8}$' ]] || continue
+                octets=("${(@s:.:)address}")
+                mask=$(( netmask ))
+                network=$(( ((octets[1] << 24) | (octets[2] << 16) |
+                             (octets[3] << 8) | octets[4]) & mask ))
+                prefix=0
+                for (( bit = 31; bit >= 0 && ((mask >> bit) & 1); bit-- )); do
+                    (( prefix += 1 ))
+                done
+                printf 'Sous-réseau IPv4 : %d.%d.%d.%d/%d\n' \
+                    $(( (network >> 24) & 255 )) $(( (network >> 16) & 255 )) \
+                    $(( (network >> 8) & 255 )) $(( network & 255 )) "$prefix"
+                ;;
+            inet6)
+                printf 'IPv6 : %s\n' "$address"
+                ;;
+        esac
+    done <<< "$interface_info"
+}
