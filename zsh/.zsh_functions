@@ -348,19 +348,134 @@ _dotfiles_confirm_discovery() {
     fi
 }
 
-# Découvre les hôtes répondants sur un réseau local autorisé.
-netdevices() {
+_dotfiles_discover_ipv4() {
     emulate -L zsh
-    local target interface subnet route_details
+    setopt pipefail
+    export LC_ALL=C
+    local observed
 
-    if (( $# != 0 )); then
-        print -u2 -- 'Utilisation : netdevices'
+    if ! observed=$(command nmap -sn -n -oX - "$1" |
+        command xmllint --nonet --xpath \
+            '/nmaprun[runstats/finished/@exit="success"]/host[status/@state="up"]/address[@addrtype="ipv4"]/@addr' - 2>/dev/null |
+        command awk -F '"' '{ for (i = 2; i <= NF; i += 2) print $i }' |
+        command sort -u) || [[ -z $observed ]]; then
+        print -u2 -- "La découverte n’a fourni aucun résultat IPv4 exploitable."
         return 1
     fi
+    print -r -- "$observed"
+}
+
+_dotfiles_normalize_mac() {
+    emulate -L zsh
+    local MATCH MBEGIN MEND octet
+    local -a octets values
+
+    [[ $1 =~ '^([[:xdigit:]]{1,2}:){5}[[:xdigit:]]{1,2}$' ]] || return 1
+    octets=("${(@s.:.)1}")
+    for octet in "${octets[@]}"; do
+        values+=("0x$octet")
+    done
+    printf '%02x:%02x:%02x:%02x:%02x:%02x\n' "${values[@]}"
+}
+
+_dotfiles_save_device_label() (
+    emulate -L zsh
+    umask 077
+    local directory=$1 input_mac=$2 label=$3 mac destination temporary=
+
+    if ! mac=$(_dotfiles_normalize_mac "$input_mac") ||
+        [[ $label == *[[:cntrl:]]* || $label != *[![:space:]]* ]]; then
+        print -u2 -- "Indique une adresse MAC valide et un nom sur une seule ligne."
+        return 1
+    fi
+    destination="$directory/$mac"
+    if [[ -L $destination || ( -e $destination && ! -f $destination ) ]]; then
+        print -u2 -- "Le chemin du nom local est invalide."
+        return 1
+    fi
+    command mkdir -p -- "$directory" || return 1
+    trap '[[ -z $temporary ]] || command rm -f -- "$temporary"' EXIT
+    temporary=$(command mktemp "$directory/.labels.XXXXXXXX") || return 1
+    print -r -- "$label" > "$temporary" || return 1
+    command mv -f -- "$temporary" "$destination" || return 1
+    temporary=
+    printf 'Nom enregistré pour %s : %s\n' "$mac" "$label"
+)
+
+# Découvre les hôtes répondants sur un réseau autorisé et affiche leurs noms locaux.
+netdevices() {
+    emulate -L zsh
+    local target current_target interface subnet address gateway observed entries
+    local ip mac label label_file
+    local directory="$HOME/.local/state/dotfiles/netdevices"
+    local -A mac_by_ip
+    local -a known unknown
+
+    if [[ -L $directory || ( -e $directory && ! -d $directory ) ]]; then
+        print -u2 -- "Le chemin du carnet d’appareils est invalide."
+        return 1
+    fi
+    if (( $# == 3 )) && [[ $1 == label ]]; then
+        _dotfiles_save_device_label "$directory" "$2" "$3"
+        return $?
+    fi
+    if (( $# != 0 )); then
+        print -u2 -- 'Utilisation : netdevices [label MAC "Nom"]'
+        return 1
+    fi
+
     target=$(_dotfiles_discovery_target) || return 1
     _dotfiles_confirm_discovery "$target" || return 1
-    read -r interface subnet route_details <<< "$target"
-    command nmap -sn -n "$subnet"
+    read -r interface subnet address gateway <<< "$target"
+    observed=$(_dotfiles_discover_ipv4 "$subnet") || return 1
+    current_target=$(_dotfiles_lan_target) || return 1
+    if [[ $current_target != "$target" ]]; then
+        print -u2 -- "Le réseau a changé pendant la découverte. Résultats ignorés."
+        return 1
+    fi
+
+    entries=$(LC_ALL=C command arp -an 2>/dev/null |
+        command awk -v interface="$interface" '
+            $3 == "at" && $5 == "on" && $6 == interface {
+                gsub(/[()]/, "", $2)
+                print $2, $4
+            }
+        ')
+    while read -r ip mac; do
+        if [[ -n $ip ]] && mac=$(_dotfiles_normalize_mac "$mac"); then
+            mac_by_ip[$ip]=$mac
+        fi
+    done <<< "$entries"
+    mac=$(LC_ALL=C command ifconfig "$interface" 2>/dev/null |
+        command awk '$1 == "ether" { print $2; exit }')
+    if mac=$(_dotfiles_normalize_mac "$mac"); then
+        mac_by_ip[$address]=$mac
+    fi
+
+    while IFS= read -r ip; do
+        mac=${mac_by_ip[$ip]}
+        label=
+        label_file="$directory/$mac"
+        if [[ -n $mac && -f $label_file && ! -L $label_file ]]; then
+            IFS= read -r label < "$label_file"
+        fi
+        if [[ -z $label ]]; then
+            case "$ip" in
+                "$address") label="Ce Mac" ;;
+                "$gateway") label="Passerelle" ;;
+            esac
+        fi
+        if [[ -n $label ]]; then
+            known+=("$ip  $label")
+        else
+            unknown+=("$ip  ${mac:-MAC indisponible}")
+        fi
+    done <<< "$observed"
+
+    printf 'Appareils connus\n'
+    printf '  %s\n' "${known[@]:-Aucun}"
+    printf '\nAppareils à identifier\n'
+    printf '  %s\n' "${unknown[@]:-Aucun}"
 }
 
 # Utilise le cache ARP, sans requête active, pour distinguer deux LAN identiques.
@@ -421,14 +536,7 @@ netbaseline() (
         return 1
     fi
     read -r interface subnet route_details <<< "$target"
-    if ! observed=$(command nmap -sn -n -oX - "$subnet" |
-        command xmllint --nonet --xpath \
-            '/nmaprun[runstats/finished/@exit="success"]/host[status/@state="up"]/address[@addrtype="ipv4"]/@addr' - 2>/dev/null |
-        command awk -F '"' '{ for (i = 2; i <= NF; i += 2) print $i }' |
-        command sort -u) || [[ -z $observed ]]; then
-        print -u2 -- "La découverte n’a fourni aucun résultat IPv4 exploitable."
-        return 1
-    fi
+    observed=$(_dotfiles_discover_ipv4 "$subnet") || return 1
     current_target=$(_dotfiles_lan_target) || return 1
     current_key=$(_dotfiles_baseline_key "$current_target") || return 1
     if [[ $current_target != "$target" || $current_key != "$key" ]]; then

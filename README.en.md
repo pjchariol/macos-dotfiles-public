@@ -123,6 +123,19 @@ default Wi-Fi or Ethernet interface and limits discovery to private subnets
 of up to 256 addresses. It stops if it detects an IPv4 tunnel route.
 Only devices that respond to discovery probes appear.
 
+`netdevices` separates known devices from those still to identify. It
+recognizes the Mac and gateway by IP and shows other devices’ MAC addresses
+when available in the ARP cache. To name a device you have identified, use
+the MAC address shown by your router or the device itself.
+
+```zsh
+netdevices label 02:00:00:00:00:01 "Living room Chromecast"
+```
+
+Labels stay local in `~/.local/state/dotfiles/netdevices/`. They follow
+the MAC address when the IP changes. If a private Wi-Fi address rotates,
+label the new MAC. Run the same command again to change a label.
+
 To track your home network, run `netbaseline save` and confirm to record a
 baseline. Later, run `netbaseline` or `netbaseline check` to list newly
 observed IPv4 addresses. Checking leaves the baseline in place. To refresh it,
