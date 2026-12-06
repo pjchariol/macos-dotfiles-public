@@ -142,15 +142,17 @@ the MAC address when the IP changes. If a private Wi-Fi address rotates,
 label the new MAC. Run the same command again to change a label.
 
 To track your home network, run `netbaseline save` and confirm to record a
-baseline. Later, run `netbaseline` or `netbaseline check` to list newly
-observed IPv4 addresses. A known device’s current name appears next to its
-new IP. Checking leaves the baseline in place. To refresh it, run
-`netbaseline save` again.
+baseline. It contains the latest scan and an inventory of devices identified
+by MAC address. Saving keeps those devices even if they are offline. Run
+the first save with your named devices online to add them to the inventory.
 
-The baseline stores IPv4 addresses and their known names at scan time.
-A device label is included when its MAC address can be identified. Checks
-compare IP addresses. Renaming a device leaves the saved label in place
-until the next `save` and does not produce a new address.
+Run `netbaseline` or `netbaseline check` to compare. A device in the inventory
+with a new IP is reported as an IP change. A new or unavailable MAC is flagged
+for review, even if another MAC previously used the same IP. The current name
+appears when available. Checking leaves the baseline in place.
+
+Older baselines remain readable. Addresses saved without a MAC are flagged
+for review until you save another baseline.
 
 ARP is also the default for `netbaseline`. To run without elevated privileges,
 use `netbaseline --no-sudo save` followed by `netbaseline --no-sudo`. Each mode

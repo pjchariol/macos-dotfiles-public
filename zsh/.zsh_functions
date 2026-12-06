@@ -560,6 +560,81 @@ _dotfiles_baseline_key() {
     printf '%s_%s\n' "${subnet//\//-}" "${mac:l:gs/:/-/}"
 }
 
+# Le dernier scan et l’inventaire sont remplacés ensemble dans un seul fichier.
+_dotfiles_write_baseline() {
+    local reference=$1
+    [[ -f $reference ]] || reference=/dev/null
+    command awk -F '\t' '
+        BEGIN { print "# Dernier scan : IPv4, nom, MAC" }
+        FILENAME != "-" {
+            if ($1 ~ /:/ && $1 !~ /^#/ && $2 != "" && $3 != "") {
+                if (!($1 in known_name)) known_order[++known_count] = $1
+                known_ip[$1] = $2
+                known_name[$1] = $3
+            }
+            next
+        }
+        {
+            ip = $1
+            mac = $2
+            name = $3
+            if (mac != "-" && mac in known_name && name == "") name = known_name[mac]
+            printf "%s\t%s\t%s\n", ip, name, mac
+            if (mac != "-" && name != "") {
+                if (!(mac in known_name)) known_order[++known_count] = mac
+                known_ip[mac] = ip
+                known_name[mac] = name
+            }
+        }
+        END {
+            print ""
+            print "# Appareils identifiés : MAC, dernière IPv4, nom"
+            for (i = 1; i <= known_count; i++) {
+                mac = known_order[i]
+                printf "%s\t%s\t%s\n", mac, known_ip[mac], known_name[mac]
+            }
+        }
+    ' "$reference" -
+}
+
+_dotfiles_compare_baseline() {
+    command awk -F '\t' '
+        FILENAME != "-" {
+            if ($1 ~ /^#/ || $1 == "") next
+            if ($1 ~ /:/) {
+                known_ip[$1] = $2
+                known_name[$1] = $3
+            } else {
+                last_mac[$1] = $3
+            }
+            next
+        }
+        {
+            ip = $1
+            mac = $2
+            name = $3
+            if (mac in known_ip) {
+                if (name == "") name = known_name[mac]
+                if (ip != known_ip[mac])
+                    printf "%s  %s  — IP modifiée (avant : %s)\n", ip, name, known_ip[mac]
+                next
+            }
+            if (mac == "-") {
+                reason = "MAC indisponible"
+            } else if (!(ip in last_mac)) {
+                reason = "nouvelle adresse"
+            } else if (last_mac[ip] == "" || last_mac[ip] == "-") {
+                reason = "référence sans MAC"
+            } else if (mac != last_mac[ip]) {
+                reason = "MAC différente à cette IP"
+            } else {
+                next
+            }
+            printf "%s%s  — À vérifier (%s)\n", ip, (name == "" ? "" : "  " name), reason
+        }
+    ' "$1" -
+}
+
 # Enregistre ou compare les adresses qui répondent sur le LAN courant.
 netbaseline() (
     emulate -L zsh
@@ -567,7 +642,7 @@ netbaseline() (
     export LC_ALL=C
     umask 077
     local action mode=arp target key current_key reference_suffix= scan_xml=
-    local interface subnet address gateway reference reference_ips observed new_addresses
+    local interface subnet address gateway reference observed details changes
     local directory="$HOME/.local/state/dotfiles/netbaseline" temporary=
 
     if [[ ${1-} == --no-sudo ]]; then
@@ -597,7 +672,7 @@ netbaseline() (
         return 1
     fi
     if [[ $action == save && -f $reference ]]; then
-        print -u2 -- "La découverte remplacera la référence existante si elle réussit."
+        print -u2 -- "Le dernier scan sera remplacé. Les appareils identifiés seront conservés."
     fi
 
     _dotfiles_confirm_discovery "$target" "$mode" || return 1
@@ -617,23 +692,20 @@ netbaseline() (
         return 1
     fi
 
+    details=$(_dotfiles_device_details "$interface" "$address" "$gateway" "$mode" "$scan_xml" <<< "$observed") || return 1
     if [[ $action == save ]]; then
         command mkdir -p -- "$directory" || return 1
         temporary=$(command mktemp "$directory/.baseline.XXXXXXXX") || return 1
-        _dotfiles_device_details "$interface" "$address" "$gateway" "$mode" "$scan_xml" <<< "$observed" |
-            command awk -F '\t' '{ print $1 ($3 == "" ? "" : "\t" $3) }' > "$temporary" || return 1
+        _dotfiles_write_baseline "$reference" <<< "$details" > "$temporary" || return 1
         command mv -f -- "$temporary" "$reference" || return 1
         temporary=
         print -r -- "Référence enregistrée pour $subnet."
     else
-        reference_ips=$(command cut -f 1 "$reference") || return 1
-        new_addresses=$(command comm -13 <(print -r -- "$reference_ips") - <<< "$observed") || return 1
-        if [[ -n $new_addresses ]]; then
-            printf 'Nouvelles adresses IPv4 observées sur %s :\n' "$subnet"
-            _dotfiles_device_details "$interface" "$address" "$gateway" "$mode" "$scan_xml" <<< "$new_addresses" |
-                command awk -F '\t' '{ print $1 ($3 == "" ? "" : "  " $3) }' || return 1
+        changes=$(_dotfiles_compare_baseline "$reference" <<< "$details") || return 1
+        if [[ -n $changes ]]; then
+            printf 'Changements observés sur %s :\n%s\n' "$subnet" "$changes"
         else
-            printf 'Aucune nouvelle adresse IPv4 observée sur %s.\n' "$subnet"
+            printf 'Aucun changement observé sur %s.\n' "$subnet"
         fi
     fi
 )

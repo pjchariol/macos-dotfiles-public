@@ -174,17 +174,19 @@ suivent la MAC si l’IP change. Si une adresse Wi-Fi privée change, associez
 un nom à la nouvelle MAC. Relancez la même commande pour modifier un nom.
 
 Pour suivre votre réseau domestique, lancez `netbaseline save` pour enregistrer
-une référence après confirmation. Relancez `netbaseline` ou
-`netbaseline check` pour afficher les nouvelles adresses IPv4 observées.
-Le nom actuel apparaît à côté d’une nouvelle IP si l’appareil est connu.
-La comparaison laisse la référence en place. Pour l’actualiser, relancez
-`netbaseline save`.
+une référence après confirmation. Elle contient le dernier scan et un
+inventaire des appareils identifiés par MAC. Un `save` conserve ces appareils
+même s’ils sont hors ligne. Lancez un premier `save` avec les appareils nommés
+en ligne pour les ajouter à l’inventaire.
 
-La référence contient les adresses IPv4 et les noms connus au moment du
-scan. Un nom apparaît quand la MAC de l’appareil peut être identifiée.
-La comparaison utilise les IP. Un renommage ne crée donc pas de nouvelle
-entrée, et le nom enregistré dans la référence ne change qu’au prochain
-`save`.
+Relancez `netbaseline` ou `netbaseline check` pour comparer. Un appareil de
+l’inventaire avec une nouvelle IP apparaît comme **IP modifiée**. Une nouvelle
+MAC ou une MAC indisponible apparaît comme **À vérifier**, y compris si une
+autre MAC occupait cette IP. Le nom actuel apparaît quand il est connu.
+La comparaison laisse la référence en place.
+
+Les anciennes références restent lisibles. Les adresses enregistrées sans
+MAC apparaissent comme **À vérifier** jusqu’à un nouveau `save`.
 
 ARP est aussi le mode par défaut de `netbaseline`. Pour rester sans élévation,
 utilisez `netbaseline --no-sudo save` puis `netbaseline --no-sudo`. Les deux
