@@ -152,7 +152,12 @@ confirmation avant de lancer une découverte Nmap sans scan de ports.
 Elle accepte une seule adresse IPv4 sur l’interface Wi-Fi ou Ethernet de
 la route par défaut et limite la découverte aux plages privées de
 256 adresses maximum. Elle s’arrête si elle détecte une route de tunnel IPv4.
-Seuls les appareils qui répondent aux sondes apparaissent.
+Le Mac apparaît toujours dans le résumé, même si Nmap ne le compte pas
+parmi les répondants. Les autres appareils doivent répondre aux sondes.
+
+Sur votre réseau local, essayez `netdevices --arp` si la découverte habituelle
+manque des appareils. Ce mode utilise des requêtes ARP et peut demander le
+mot de passe de votre Mac via `sudo`. Il ne scanne aucun port.
 
 `netdevices` affiche le résultat de Nmap, puis sépare les appareils connus
 de ceux à identifier. Il reconnaît le Mac et la passerelle par leur IP et

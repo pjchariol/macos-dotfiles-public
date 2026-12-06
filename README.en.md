@@ -121,7 +121,12 @@ It displays the subnet and asks for confirmation before running Nmap host
 discovery without a port scan. It requires a single IPv4 address on the
 default Wi-Fi or Ethernet interface and limits discovery to private subnets
 of up to 256 addresses. It stops if it detects an IPv4 tunnel route.
-Only devices that respond to discovery probes appear.
+The Mac always appears in the summary, even if Nmap omits it. Other devices
+appear only if they respond to discovery probes.
+
+On your local network, try `netdevices --arp` if the default discovery misses
+devices. This mode uses ARP requests and may prompt for your Mac password
+through `sudo`. It does not scan ports.
 
 `netdevices` shows the Nmap result, then groups known devices and devices
 still to identify. It recognizes the Mac and gateway by IP and shows other
