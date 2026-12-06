@@ -629,7 +629,9 @@ netbaseline() (
         reference_ips=$(command cut -f 1 "$reference") || return 1
         new_addresses=$(command comm -13 <(print -r -- "$reference_ips") - <<< "$observed") || return 1
         if [[ -n $new_addresses ]]; then
-            printf 'Nouvelles adresses IPv4 observées sur %s :\n%s\n' "$subnet" "$new_addresses"
+            printf 'Nouvelles adresses IPv4 observées sur %s :\n' "$subnet"
+            _dotfiles_device_details "$interface" "$address" "$gateway" "$mode" "$scan_xml" <<< "$new_addresses" |
+                command awk -F '\t' '{ print $1 ($3 == "" ? "" : "  " $3) }' || return 1
         else
             printf 'Aucune nouvelle adresse IPv4 observée sur %s.\n' "$subnet"
         fi

@@ -176,6 +176,7 @@ un nom à la nouvelle MAC. Relancez la même commande pour modifier un nom.
 Pour suivre votre réseau domestique, lancez `netbaseline save` pour enregistrer
 une référence après confirmation. Relancez `netbaseline` ou
 `netbaseline check` pour afficher les nouvelles adresses IPv4 observées.
+Le nom actuel apparaît à côté d’une nouvelle IP si l’appareil est connu.
 La comparaison laisse la référence en place. Pour l’actualiser, relancez
 `netbaseline save`.
 

@@ -143,8 +143,9 @@ label the new MAC. Run the same command again to change a label.
 
 To track your home network, run `netbaseline save` and confirm to record a
 baseline. Later, run `netbaseline` or `netbaseline check` to list newly
-observed IPv4 addresses. Checking leaves the baseline in place. To refresh it,
-run `netbaseline save` again.
+observed IPv4 addresses. A known device’s current name appears next to its
+new IP. Checking leaves the baseline in place. To refresh it, run
+`netbaseline save` again.
 
 The baseline stores IPv4 addresses and their known names at scan time.
 A device label is included when its MAC address can be identified. Checks
