@@ -348,15 +348,14 @@ _dotfiles_confirm_discovery() {
     fi
 }
 
-_dotfiles_discover_ipv4() {
+_dotfiles_ipv4_from_xml() {
     emulate -L zsh
     setopt pipefail
     export LC_ALL=C
     local observed
 
-    if ! observed=$(command nmap -sn -n -oX - "$1" |
-        command xmllint --nonet --xpath \
-            '/nmaprun[runstats/finished/@exit="success"]/host[status/@state="up"]/address[@addrtype="ipv4"]/@addr' - 2>/dev/null |
+    if ! observed=$(command xmllint --nonet --xpath \
+        '/nmaprun[runstats/finished/@exit="success"]/host[status/@state="up"]/address[@addrtype="ipv4"]/@addr' - 2>/dev/null |
         command awk -F '"' '{ for (i = 2; i <= NF; i += 2) print $i }' |
         command sort -u) || [[ -z $observed ]]; then
         print -u2 -- "La découverte n’a fourni aucun résultat IPv4 exploitable."
@@ -403,10 +402,10 @@ _dotfiles_save_device_label() (
 )
 
 # Découvre les hôtes répondants sur un réseau autorisé et affiche leurs noms locaux.
-netdevices() {
+netdevices() (
     emulate -L zsh
     local target current_target interface subnet address gateway observed entries
-    local ip mac label label_file
+    local ip mac label label_file scan_xml=
     local directory="$HOME/.local/state/dotfiles/netdevices"
     local -A mac_by_ip
     local -a known unknown
@@ -427,7 +426,10 @@ netdevices() {
     target=$(_dotfiles_discovery_target) || return 1
     _dotfiles_confirm_discovery "$target" || return 1
     read -r interface subnet address gateway <<< "$target"
-    observed=$(_dotfiles_discover_ipv4 "$subnet") || return 1
+    scan_xml=$(command mktemp "${TMPDIR:-/tmp}/dotfiles-netdevices.XXXXXXXX") || return 1
+    trap 'command rm -f -- "$scan_xml"' EXIT
+    command nmap -sn -n -oX "$scan_xml" "$subnet" || return 1
+    observed=$(_dotfiles_ipv4_from_xml < "$scan_xml") || return 1
     current_target=$(_dotfiles_lan_target) || return 1
     if [[ $current_target != "$target" ]]; then
         print -u2 -- "Le réseau a changé pendant la découverte. Résultats ignorés."
@@ -472,11 +474,11 @@ netdevices() {
         fi
     done <<< "$observed"
 
-    printf 'Appareils connus\n'
+    printf '\nAppareils connus\n'
     printf '  %s\n' "${known[@]:-Aucun}"
     printf '\nAppareils à identifier\n'
     printf '  %s\n' "${unknown[@]:-Aucun}"
-}
+)
 
 # Utilise le cache ARP, sans requête active, pour distinguer deux LAN identiques.
 _dotfiles_baseline_key() {
@@ -536,7 +538,7 @@ netbaseline() (
         return 1
     fi
     read -r interface subnet route_details <<< "$target"
-    observed=$(_dotfiles_discover_ipv4 "$subnet") || return 1
+    observed=$(command nmap -sn -n -oX - "$subnet" | _dotfiles_ipv4_from_xml) || return 1
     current_target=$(_dotfiles_lan_target) || return 1
     current_key=$(_dotfiles_baseline_key "$current_target") || return 1
     if [[ $current_target != "$target" || $current_key != "$key" ]]; then

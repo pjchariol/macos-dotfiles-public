@@ -154,10 +154,11 @@ la route par défaut et limite la découverte aux plages privées de
 256 adresses maximum. Elle s’arrête si elle détecte une route de tunnel IPv4.
 Seuls les appareils qui répondent aux sondes apparaissent.
 
-`netdevices` sépare les appareils connus de ceux à identifier. Il reconnaît
-le Mac et la passerelle par leur IP et affiche la MAC des autres appareils
-quand elle est disponible dans le cache ARP. Pour nommer un appareil que
-vous avez identifié, utilisez sa MAC affichée par le routeur ou l’appareil.
+`netdevices` affiche le résultat de Nmap, puis sépare les appareils connus
+de ceux à identifier. Il reconnaît le Mac et la passerelle par leur IP et
+affiche la MAC des autres appareils si elle est dans le cache ARP. Pour
+nommer un appareil identifié, utilisez sa MAC affichée par le routeur ou
+l’appareil.
 
 ```zsh
 netdevices label 02:00:00:00:00:01 "Chromecast du salon"
