@@ -429,6 +429,98 @@ _dotfiles_save_device_label() (
     printf 'Nom enregistré pour %s : %s\n' "$mac" "$label"
 )
 
+_dotfiles_find_device_label() {
+    emulate -L zsh
+    local directory=$1 name=$2 file label mac
+    local -a matches
+    for file in "$directory"/*(N.); do
+        mac=$(_dotfiles_normalize_mac "${file:t}") || continue
+        [[ $mac == "${file:t}" ]] || continue
+        if IFS= read -r label < "$file" && [[ $label == "$name" ]]; then
+            matches+=("$file")
+        fi
+    done
+    case ${#matches} in
+        1) print -r -- "$matches[1]" ;;
+        0) print -u2 -- "Aucun appareil ne porte ce nom exact."; return 1 ;;
+        *) print -u2 -- 'Plusieurs appareils portent ce nom. Vérifie avec netdevices labels.'; return 1 ;;
+    esac
+}
+
+_dotfiles_modify_device_label() (
+    emulate -L zsh
+    umask 077
+    local directory=$1 old_name=$2 new_name=$3 label_file mac reference temporary index
+    local baselines="$HOME/.local/state/dotfiles/netbaseline"
+    local -a staged destinations
+
+    if [[ $new_name == *[[:cntrl:]]* || $new_name != *[![:space:]]* ]]; then
+        print -u2 -- "Indique un nouveau nom sur une seule ligne."
+        return 1
+    fi
+    label_file=$(_dotfiles_find_device_label "$directory" "$old_name") || return 1
+    mac=${label_file:t}
+    if [[ $old_name == "$new_name" ]]; then
+        print -r -- "Ce nom est déjà enregistré."
+        return 0
+    fi
+    if [[ -L $baselines || ( -e $baselines && ! -d $baselines ) ]]; then
+        print -u2 -- "Le chemin des références locales est invalide."
+        return 1
+    fi
+    trap 'if (( ${#staged} )); then command rm -f -- "${staged[@]}"; fi' EXIT
+    for reference in "$baselines"/*.txt(N.); do
+        temporary=$(command mktemp "$baselines/.rename.XXXXXXXX") || return 1
+        staged+=("$temporary")
+        DOTFILES_DEVICE_DISPLAY_NAME="$new_name" command awk -F '\t' -v mac="$mac" '
+            BEGIN { OFS = FS }
+            $1 == mac { $3 = ENVIRON["DOTFILES_DEVICE_DISPLAY_NAME"] }
+            $1 !~ /^#/ && $3 == mac && $1 != mac { $2 = ENVIRON["DOTFILES_DEVICE_DISPLAY_NAME"] }
+            { print }
+        ' "$reference" > "$temporary" || return 1
+        if command cmp -s "$reference" "$temporary"; then
+            command rm -- "$temporary" || return 1
+            staged[-1]=()
+            continue
+        fi
+        destinations+=("$reference")
+    done
+
+    temporary=$(command mktemp "$directory/.rename.XXXXXXXX") || return 1
+    staged+=("$temporary")
+    destinations+=("$label_file")
+    print -r -- "$new_name" > "$temporary" || return 1
+    for (( index = 1; index <= ${#destinations}; index++ )); do
+        command mv -f -- "${staged[index]}" "${destinations[index]}" || return 1
+    done
+    printf 'Nom modifié : %s → %s\n' "$old_name" "$new_name"
+)
+
+_dotfiles_remove_device_label() {
+    emulate -L zsh
+    local directory=$1 label=$2 label_file mac current answer
+
+    label_file=$(_dotfiles_find_device_label "$directory" "$label") || return 1
+    mac=${label_file:t}
+    if [[ ! -t 0 ]]; then
+        print -u2 -- "Lance netdevices unlabel depuis un terminal interactif."
+        return 1
+    fi
+    printf 'Retirer le nom %s (%s) du carnet local ? [o/y/N] ' "$label" "$mac" >&2
+    if ! read -r answer || [[ ${answer:l} != (o|y) ]]; then
+        print -u2 -- "Nom conservé."
+        return 1
+    fi
+
+    if [[ -L $directory || ! -f $label_file || -L $label_file ]] ||
+        ! IFS= read -r current < "$label_file" || [[ $current != "$label" ]]; then
+        print -u2 -- "Le nom a changé. Relance netdevices unlabel."
+        return 1
+    fi
+    command rm -- "$label_file" || return 1
+    printf 'Nom retiré du carnet : %s (%s)\n' "$label" "$mac"
+}
+
 # Produit une ligne IP, MAC et nom par adresse observée.
 _dotfiles_device_details() {
     emulate -L zsh
@@ -499,6 +591,14 @@ netdevices() (
         _dotfiles_save_device_label "$directory" "$2" "$3"
         return $?
     fi
+    if (( $# == 3 )) && [[ $1 == modify ]]; then
+        _dotfiles_modify_device_label "$directory" "$2" "$3"
+        return $?
+    fi
+    if (( $# == 2 )) && [[ $1 == unlabel ]]; then
+        _dotfiles_remove_device_label "$directory" "$2"
+        return $?
+    fi
     if (( $# == 1 )) && [[ $1 == labels ]]; then
         for label_file in "$directory"/*(N.); do
             mac=$(_dotfiles_normalize_mac "${label_file:t}") || continue
@@ -516,7 +616,7 @@ netdevices() (
         0:|1:--arp) ;;
         1:--no-sudo) mode=tcp ;;
         *)
-            print -u2 -- 'Utilisation : netdevices [--arp | --no-sudo | labels | label MAC "Nom"]'
+            print -u2 -- 'Utilisation : netdevices [--arp | --no-sudo | labels | label MAC "Nom" | modify "Ancien nom" "Nouveau nom" | unlabel "Nom"]'
             return 1
             ;;
     esac

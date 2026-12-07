@@ -174,6 +174,10 @@ suivent la MAC si l’IP change. Si une adresse Wi-Fi privée change, associez
 un nom à la nouvelle MAC. Relancez la même commande pour modifier un nom.
 `netdevices labels` affiche les MAC et les noms enregistrés, même pour les
 appareils hors ligne, sans lancer de scan.
+`netdevices modify "Ancien nom" "Nouveau nom"` renomme un appareil dans le
+carnet et dans les références locales contenant sa MAC. Le nom de départ
+doit correspondre exactement à une seule entrée.
+`netdevices unlabel "Nom"` retire le nom du carnet local après confirmation.
 
 Pour suivre votre réseau domestique, lancez `netbaseline save` pour enregistrer
 une référence après confirmation. Elle contient le dernier scan et un

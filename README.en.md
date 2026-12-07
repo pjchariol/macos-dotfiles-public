@@ -142,6 +142,10 @@ the MAC address when the IP changes. If a private Wi-Fi address rotates,
 label the new MAC. Run the same command again to change a label.
 `netdevices labels` lists saved MAC addresses and names, including offline
 devices, without scanning.
+`netdevices modify "Old name" "New name"` renames a device in the address
+book and in local baselines containing its MAC. The old name must match
+exactly one entry. `netdevices unlabel "Name"` removes the name from the
+address book after confirmation.
 
 To track your home network, run `netbaseline save` and confirm to record a
 baseline. It contains the latest scan and an inventory of devices identified
