@@ -31,28 +31,30 @@
 #
 # Utilisation :
 #   zshconfig
-alias zshconfig='code ~/dotfiles/zsh/.zshrc'
+# Résout le lien de ce fichier pour retrouver le dépôt qui fournit les alias.
+typeset -g DOTFILES_ROOT="${${(%):-%x}:A:h:h}"
+alias zshconfig='code "$DOTFILES_ROOT/zsh/.zshrc"'
 
 
 # Ouvre le fichier contenant les alias personnels.
 #
 # Utilisation :
 #   aliases
-alias aliases='code ~/dotfiles/zsh/.zsh_aliases'
+alias aliases='code "$DOTFILES_ROOT/zsh/.zsh_aliases"'
 
 
 # Ouvre le fichier contenant les fonctions personnelles.
 #
 # Utilisation :
 #   functions
-alias functions='code ~/dotfiles/zsh/.zsh_functions'
+alias functions='code "$DOTFILES_ROOT/zsh/.zsh_functions"'
 
 
 # Ouvre le fichier qui charge les plugins et outils Zsh.
 #
 # Utilisation :
 #   plugins
-alias plugins='code ~/dotfiles/zsh/.zsh_plugins'
+alias plugins='code "$DOTFILES_ROOT/zsh/.zsh_plugins"'
 
 
 
@@ -154,7 +156,7 @@ alias tree2='eza --tree --level=2 --icons -a -I .git'
 # Utilisation :
 #   b README.md
 #   b main.ml
-#   b ~/dotfiles/zsh/.zshrc
+#   b "$DOTFILES_ROOT/zsh/.zshrc"
 alias b='bat'
 
 # ============================================================
@@ -183,26 +185,25 @@ alias lg='lazygit'
 #
 # Utilisation :
 #   dotfiles
-alias dotfiles='cd ~/dotfiles'
+alias dotfiles='cd -- "$DOTFILES_ROOT"'
 
 
 # Ouvre le dépôt de dotfiles dans Visual Studio Code.
 #
 # Utilisation :
 #   dot
-alias dot='code ~/dotfiles'
+alias dot='code "$DOTFILES_ROOT"'
 
-# Met à jour le fichier Brewfile.local, ignoré par Git.
+# Met à jour l’inventaire hors du dépôt.
 #
 # Le script :
 #   - vérifie que Homebrew est installé
-#   - détecte automatiquement le dossier du dépôt
 #   - régénère l’inventaire local avec les logiciels,
 #     applications et extensions VS Code installés
 #
 # Utilisation :
 #   brewfile
-alias brewfile='~/dotfiles/brew.sh'
+alias brewfile='"$DOTFILES_ROOT/brew.sh"'
 
 
 # ------------------------------------------------------------

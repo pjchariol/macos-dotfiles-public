@@ -36,9 +36,9 @@ This configuration targets Apple Silicon Macs with Homebrew in `/opt/homebrew`.
 
 ### Install the dotfiles
 
-Clone the repository into `~/dotfiles`. Zsh aliases such as `dotfiles`, `dot`,
-and `brewfile` use this path. If you choose another location, update the paths
-in [`zsh/.zsh_aliases`](zsh/.zsh_aliases).
+Clone the repository into a directory of your choice. Zsh aliases such as
+`dotfiles`, `dot`, and `brewfile` find the repository via the symlink at
+`~/.zsh_aliases`. The example below uses `~/dotfiles`.
 
 ```bash
 git clone https://github.com/pjchariol/macos-dotfiles-public.git ~/dotfiles
@@ -97,8 +97,9 @@ setup. Install Git, Homebrew, Oh My Zsh, and VS Code first.
 ### Homebrew
 
 The tracked `Brewfile` lists the dependencies for this setup. To export your
-Mac's software inventory, run `bash ./brew.sh` from the repository. It writes
-to `Brewfile.local`, which Git ignores.
+Mac's software inventory, run `bash ./brew.sh` from the repository or use the
+`brewfile` alias. The script writes outside the repository, to
+`~/.local/state/dotfiles/Brewfile.local`.
 
 ### Git
 
@@ -223,8 +224,8 @@ files and displays directory trees.
 ## Customization and uninstall
 
 Edit the configuration files in the repository to update the linked files.
-Keep your Git identity in `~/.gitconfig.local`. Git ignores the local software
-inventory in `Brewfile.local`.
+Keep your Git identity in `~/.gitconfig.local` and your software inventory in
+`~/.local/state/dotfiles/Brewfile.local`, outside the repository.
 
 To uninstall, use `ls -l` to inspect the symlinks. Remove only links to this
 repository and restore your backups. The links are the five Zsh files from

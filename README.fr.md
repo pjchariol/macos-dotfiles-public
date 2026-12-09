@@ -38,9 +38,9 @@ dans `/opt/homebrew`.
 
 ### Installer les dotfiles
 
-Clonez le dépôt dans `~/dotfiles`. Les alias Zsh `dotfiles`, `dot` et
-`brewfile` utilisent ce chemin. Si vous choisissez un autre emplacement, adaptez
-les chemins dans [`zsh/.zsh_aliases`](zsh/.zsh_aliases).
+Clonez le dépôt dans le dossier de votre choix. Les alias Zsh `dotfiles`,
+`dot` et `brewfile` retrouvent le dépôt via le lien vers `~/.zsh_aliases`.
+Voici un exemple avec `~/dotfiles`.
 
 ```bash
 git clone https://github.com/pjchariol/macos-dotfiles-public.git ~/dotfiles
@@ -115,7 +115,8 @@ standard. Git, Homebrew, Oh My Zsh et VS Code sont à installer au préalable.
 
 Le `Brewfile` versionné liste les dépendances de la configuration publique. Pour
 exporter l’inventaire des logiciels de votre Mac, lancez `bash ./brew.sh` depuis
-le dépôt. Le script écrit dans `Brewfile.local`, ignoré par Git.
+le dépôt, ou utilisez l’alias `brewfile`. L’export est enregistré hors du
+dépôt, dans `~/.local/state/dotfiles/Brewfile.local`.
 
 ---
 
@@ -339,7 +340,7 @@ Utilisé pour l'affichage des fichiers et de l'arborescence.
 
 Modifiez les fichiers de configuration dans le dépôt pour mettre à jour les
 fichiers liés. Gardez votre identité Git dans `~/.gitconfig.local`.
-L’inventaire `Brewfile.local` reste hors de Git.
+L’inventaire `~/.local/state/dotfiles/Brewfile.local` reste hors du dépôt.
 
 Pour désinstaller, vérifiez où pointent les liens avec `ls -l`. Retirez
 uniquement les liens vers ce dépôt et restaurez vos sauvegardes. Les liens
