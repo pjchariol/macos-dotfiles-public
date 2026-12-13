@@ -18,7 +18,7 @@ mkdir -p -- "$STATE_DIR"
 STATE_DIR="$(cd "$STATE_DIR" && pwd -P)"
 case "$STATE_DIR/" in
     "$DOTFILES_DIR/"*)
-        printf 'L’inventaire Homebrew doit rester hors du dépôt.\n' >&2
+        printf "L’inventaire Homebrew doit rester hors du dépôt.\n" >&2
         exit 1
         ;;
 esac
